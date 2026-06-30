@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FMA -UE予後予測</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1e2630;
+      --muted: #66717e;
+      --line: #d8dee6;
+      --panel: #ffffff;
+      --soft: #f5f7fa;
+      --poor: #7856a3;
+      --moderate: #c46d2b;
+      --good: #2d8a63;
+      --active-cluster: #2d8a63;
+      --active-cluster-soft: rgba(45, 138, 99, .14);
+      --active-cluster-mid: rgba(45, 138, 99, .28);
+      --accent: #2474a6;
+      --danger: #b23b3b;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: #eef2f5;
+      line-height: 1.5;
+    }
+
+    header {
+      padding: 20px clamp(16px, 3vw, 32px);
+      background: #ffffff;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(22px, 3vw, 32px);
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+      gap: 18px;
+      padding: 18px clamp(12px, 2vw, 28px) 28px;
+      max-width: 1380px;
+      margin: 0 auto;
+    }
+
+    section, aside {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .input-panel {
+      padding: 16px;
+      align-self: start;
+    }
+
+    .results-panel {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 17px;
+      letter-spacing: 0;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    .field {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    label {
+      font-weight: 700;
+      font-size: 13px;
+    }
+
+    input, select {
+      width: 100%;
+      min-height: 40px;
+      border: 1px solid #bdc7d1;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font: inherit;
+      background: #fff;
+      color: var(--ink);
+    }
+
+    input:focus, select:focus {
+      outline: 2px solid rgba(36, 116, 166, .25);
+      border-color: var(--accent);
+    }
+
+    .measurements {
+      display: grid;
+      gap: 8px;
+      margin: 8px 0 12px;
+    }
+
+    .measurement-row {
+      display: grid;
+      grid-template-columns: 1fr 84px 34px;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .icon-button, .text-button {
+      border: 1px solid #b9c5cf;
+      border-radius: 6px;
+      min-height: 40px;
+      background: #fff;
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .icon-button {
+      width: 34px;
+      min-height: 34px;
+      display: inline-grid;
+      place-items: center;
+      font-size: 18px;
+      line-height: 1;
+    }
+
+    .text-button {
+      padding: 8px 12px;
+      font-weight: 700;
+    }
+
+    .primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 14px;
+    }
+
+    .note {
+      padding: 10px 12px;
+      background: var(--soft);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .warning {
+      display: none;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid #e1b7b7;
+      background: #fff3f3;
+      color: var(--danger);
+      border-radius: 6px;
+      font-size: 13px;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border-bottom: 1px solid var(--line);
+      background: #fbfcfd;
+    }
+
+    .metric {
+      padding: 14px 16px;
+      border-right: 1px solid var(--line);
+      min-height: 96px;
+    }
+
+    .metric:last-child { border-right: 0; }
+
+    .metric-label {
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .metric-value {
+      font-size: clamp(20px, 3vw, 30px);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .metric-sub {
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    #clusterName {
+      color: var(--active-cluster);
+    }
+
+    .content-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(250px, .75fr);
+      gap: 0;
+    }
+
+    .chart-wrap {
+      padding: 18px;
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+
+    .side-wrap {
+      padding: 18px;
+      min-width: 0;
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .legend span::before {
+      content: "";
+      display: inline-block;
+      width: 12px;
+      height: 12px;
+      margin-right: 6px;
+      vertical-align: -2px;
+      border-radius: 2px;
+      background: var(--active-cluster);
+    }
+
+    .legend .obs::before { background: #1e2630; border-radius: 50%; }
+    .legend .ci95::before { background: var(--active-cluster-soft); }
+    .legend .ci68::before { background: var(--active-cluster-mid); }
+
+    .prob-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .prob-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .bar {
+      height: 10px;
+      border-radius: 999px;
+      background: #e7edf2;
+      overflow: hidden;
+    }
+
+    .bar > div {
+      height: 100%;
+      width: 0;
+      border-radius: inherit;
+      transition: width .2s ease;
+    }
+
+    .poor { background: var(--poor); }
+    .moderate { background: var(--moderate); }
+    .good { background: var(--good); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 16px;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: right;
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
+    }
+
+    th:first-child, td:first-child { text-align: left; }
+
+    .fineprint {
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 980px) {
+      main, .content-grid {
+        grid-template-columns: 1fr;
+      }
+      .chart-wrap {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .summary {
+        grid-template-columns: 1fr 1fr;
+      }
+      .metric:nth-child(2) { border-right: 0; }
+      .metric:nth-child(1), .metric:nth-child(2) { border-bottom: 1px solid var(--line); }
+    }
+
+    @media (max-width: 560px) {
+      .field-grid, .summary {
+        grid-template-columns: 1fr;
+      }
+      .metric {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .metric:last-child { border-bottom: 0; }
+      .measurement-row {
+        grid-template-columns: 1fr 78px 34px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>FMA -UE予後予測</h1>
+    <p class="subtitle">発症日と検査日の入力から週数を自動計算し、van der Vliet et al. 2020 の縦断混合モデルで推定します。</p>
+  </header>
+
+  <main>
+    <aside class="input-panel">
+      <h2>入力</h2>
+      <div class="field-grid">
+        <div class="field">
+          <label for="onsetDate">発症日</label>
+          <input id="onsetDate" type="date">
+        </div>
+        <div class="field">
+          <label for="targetWeeks">予測時点</label>
+          <select id="targetWeeks">
+            <option value="26" selected>6カ月目 (26週)</option>
+            <option value="24">24週</option>
+            <option value="12">12週</option>
+          </select>
+        </div>
+      </div>
+
+      <label>検査日とFM-UE</label>
+      <div id="measurements" class="measurements"></div>
+      <div class="toolbar">
+        <button id="addRow" class="text-button" type="button">測定を追加</button>
+        <button id="demo" class="text-button" type="button">例を入力</button>
+        <button id="clear" class="text-button" type="button">クリア</button>
+      </div>
+      <button id="predict" class="text-button primary" type="button">予測を更新</button>
+      <div id="warning" class="warning"></div>
+      <p class="note">FM-UEは0から66点で入力します。測定は1回から計算できますが、複数回あるほど推定は安定します。</p>
+    </aside>
+
+    <section class="results-panel">
+      <div class="summary">
+        <div class="metric">
+          <div class="metric-label">予測FM-UE</div>
+          <div id="targetMean" class="metric-value">-</div>
+          <div id="targetInterval" class="metric-sub">-</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">回復クラス</div>
+          <div id="clusterName" class="metric-value">-</div>
+          <div id="clusterProb" class="metric-sub">-</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">最新測定</div>
+          <div id="latestScore" class="metric-value">-</div>
+          <div id="latestWeek" class="metric-sub">-</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">推定変化量</div>
+          <div id="deltaScore" class="metric-value">-</div>
+          <div class="metric-sub">最新測定から予測時点まで</div>
+        </div>
+      </div>
+
+      <div class="content-grid">
+        <div class="chart-wrap">
+          <h2>予測曲線</h2>
+          <div id="chart"></div>
+          <div class="legend">
+            <span class="ci95">95%区間</span>
+            <span class="ci68">68%区間</span>
+            <span>平均予測</span>
+            <span class="obs">測定値</span>
+          </div>
+          <p class="fineprint">信頼区間は、公開MATLABモデルの事後分布をブラウザ内で数値近似して表示しています。</p>
+        </div>
+
+        <div class="side-wrap">
+          <h2>クラス確率</h2>
+          <div class="prob-list">
+            <div>
+              <div class="prob-label"><span>Poor</span><span id="poorPct">-</span></div>
+              <div class="bar"><div id="poorBar" class="poor"></div></div>
+            </div>
+            <div>
+              <div class="prob-label"><span>Moderate</span><span id="moderatePct">-</span></div>
+              <div class="bar"><div id="moderateBar" class="moderate"></div></div>
+            </div>
+            <div>
+              <div class="prob-label"><span>Good</span><span id="goodPct">-</span></div>
+              <div class="bar"><div id="goodBar" class="good"></div></div>
+            </div>
+          </div>
+
+          <table>
+            <thead>
+              <tr><th>時点</th><th>平均</th><th>68%区間</th><th>95%区間</th></tr>
+            </thead>
+            <tbody id="predictionTable"></tbody>
+          </table>
+          <p class="fineprint">この論文では臨床実装には外部妥当性検証が必要とされています。患者説明や治療方針決定では、臨床判断と併用してください。</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const model = {
+      alpham: [-3.1602, -2.0922, -2.7862, -1.3081, 0.0201],
+      alphap: [3.8376, 0.2340, 0.1394, 0.1326, 0.1774],
+      tau: [5.3114, 10.1417, 9.8122, 2.6722, 1.1822],
+      r: [0.0884, 0.4591, 0.8634, 0.8883, 0.9309],
+      gp: [0.2674, 0.1395, 0.1118, 0.1783, 0.3031],
+      yp: 0.0673
+    };
+
+    const clusterColors = {
+      poor: {
+        line: "#7856a3",
+        soft: "rgba(120, 86, 163, .14)",
+        mid: "rgba(120, 86, 163, .28)"
+      },
+      moderate: {
+        line: "#c46d2b",
+        soft: "rgba(196, 109, 43, .14)",
+        mid: "rgba(196, 109, 43, .28)"
+      },
+      good: {
+        line: "#2d8a63",
+        soft: "rgba(45, 138, 99, .14)",
+        mid: "rgba(45, 138, 99, .28)"
+      }
+    };
+
+    const clusterMap = [
+      { key: "poor", label: "Poor" },
+      { key: "moderate", label: "Moderate" },
+      { key: "moderate", label: "Moderate" },
+      { key: "good", label: "Good" },
+      { key: "good", label: "Good" }
+    ];
+
+    const els = {
+      onsetDate: document.querySelector("#onsetDate"),
+      targetWeeks: document.querySelector("#targetWeeks"),
+      measurements: document.querySelector("#measurements"),
+      warning: document.querySelector("#warning"),
+      chart: document.querySelector("#chart"),
+      targetMean: document.querySelector("#targetMean"),
+      targetInterval: document.querySelector("#targetInterval"),
+      clusterName: document.querySelector("#clusterName"),
+      clusterProb: document.querySelector("#clusterProb"),
+      latestScore: document.querySelector("#latestScore"),
+      latestWeek: document.querySelector("#latestWeek"),
+      deltaScore: document.querySelector("#deltaScore"),
+      poorPct: document.querySelector("#poorPct"),
+      moderatePct: document.querySelector("#moderatePct"),
+      goodPct: document.querySelector("#goodPct"),
+      poorBar: document.querySelector("#poorBar"),
+      moderateBar: document.querySelector("#moderateBar"),
+      goodBar: document.querySelector("#goodBar"),
+      predictionTable: document.querySelector("#predictionTable")
+    };
+
+    function addMeasurement(date = "", score = "") {
+      const row = document.createElement("div");
+      row.className = "measurement-row";
+      row.innerHTML = `
+        <input class="exam-date" type="date" aria-label="検査日" value="${date}">
+        <input class="score" type="number" min="0" max="66" step="1" aria-label="FM-UE" value="${score}">
+        <button class="icon-button remove-row" type="button" title="削除" aria-label="削除">x</button>
+      `;
+      row.querySelector(".remove-row").addEventListener("click", () => {
+        if (els.measurements.children.length > 1) row.remove();
+        runPrediction();
+      });
+      row.querySelectorAll("input").forEach(input => input.addEventListener("input", runPrediction));
+      els.measurements.appendChild(row);
+    }
+
+    function daysBetween(a, b) {
+      const start = new Date(a + "T00:00:00");
+      const end = new Date(b + "T00:00:00");
+      return Math.round((end - start) / 86400000);
+    }
+
+    function collectInput() {
+      const errors = [];
+      const onset = els.onsetDate.value;
+      if (!onset) errors.push("発症日を入力してください。");
+      const measurements = [];
+      [...els.measurements.querySelectorAll(".measurement-row")].forEach((row, index) => {
+        const date = row.querySelector(".exam-date").value;
+        const scoreRaw = row.querySelector(".score").value;
+        if (!date && scoreRaw === "") return;
+        if (!date) errors.push(`${index + 1}行目の検査日を入力してください。`);
+        if (scoreRaw === "") errors.push(`${index + 1}行目のFM-UEを入力してください。`);
+        const score = Number(scoreRaw);
+        if (Number.isNaN(score) || score < 0 || score > 66) errors.push(`${index + 1}行目のFM-UEは0から66で入力してください。`);
+        if (onset && date) {
+          const days = daysBetween(onset, date);
+          if (days < 0) errors.push(`${index + 1}行目の検査日が発症日より前です。`);
+          measurements.push({ date, score, weeks: days / 7 });
+        }
+      });
+      if (measurements.length === 0) errors.push("少なくとも1つの測定値を入力してください。");
+      measurements.sort((a, b) => a.weeks - b.weeks);
+      return { onset, measurements, targetWeeks: Number(els.targetWeeks.value), errors };
+    }
+
+    function logistic(x) {
+      if (x >= 0) {
+        const z = Math.exp(-x);
+        return 1 / (1 + z);
+      }
+      const z = Math.exp(x);
+      return z / (1 + z);
+    }
+
+    function clampScore(x) {
+      return Math.max(0, Math.min(66, x));
+    }
+
+    function meanFor(g, alphaL, t) {
+      const alpha = 66 * logistic(alphaL);
+      return clampScore(alpha + model.r[g] * (66 - alpha) * (1 - Math.exp(-t / model.tau[g])));
+    }
+
+    function normalLogPdf(x, mean, precision) {
+      return 0.5 * Math.log(precision / (2 * Math.PI)) - 0.5 * precision * Math.pow(x - mean, 2);
+    }
+
+    function buildPosterior(measurements) {
+      const states = [];
+      let maxLog = -Infinity;
+      for (let g = 0; g < 5; g++) {
+        const sd = Math.sqrt(1 / model.alphap[g]);
+        const lo = model.alpham[g] - 5.5 * sd;
+        const hi = model.alpham[g] + 5.5 * sd;
+        const steps = 280;
+        const dx = (hi - lo) / (steps - 1);
+        for (let i = 0; i < steps; i++) {
+          const alphaL = lo + i * dx;
+          let logp = Math.log(model.gp[g]) + normalLogPdf(alphaL, model.alpham[g], model.alphap[g]) + Math.log(dx);
+          for (const m of measurements) {
+            logp += normalLogPdf(m.score, meanFor(g, alphaL, m.weeks), model.yp);
+          }
+          states.push({ g, alphaL, logp });
+          if (logp > maxLog) maxLog = logp;
+        }
+      }
+      let total = 0;
+      for (const s of states) {
+        s.weight = Math.exp(s.logp - maxLog);
+        total += s.weight;
+      }
+      for (const s of states) s.weight /= total;
+      return states;
+    }
+
+    function weightedSummary(states, week) {
+      let mean = 0;
+      const values = [];
+      const noiseSd = Math.sqrt(1 / model.yp);
+      for (const s of states) {
+        const value = meanFor(s.g, s.alphaL, week);
+        mean += s.weight * value;
+        values.push({ value: clampScore(value - 1.96 * noiseSd), weight: s.weight * 0.06 });
+        values.push({ value: clampScore(value - noiseSd), weight: s.weight * 0.17 });
+        values.push({ value, weight: s.weight * 0.54 });
+        values.push({ value: clampScore(value + noiseSd), weight: s.weight * 0.17 });
+        values.push({ value: clampScore(value + 1.96 * noiseSd), weight: s.weight * 0.06 });
+      }
+      return {
+        mean: clampScore(mean),
+        q025: weightedQuantile(values, 0.025),
+        q16: weightedQuantile(values, 0.16),
+        q84: weightedQuantile(values, 0.84),
+        q975: weightedQuantile(values, 0.975)
+      };
+    }
+
+    function weightedQuantile(values, q) {
+      values.sort((a, b) => a.value - b.value);
+      const total = values.reduce((sum, v) => sum + v.weight, 0);
+      let acc = 0;
+      for (const v of values) {
+        acc += v.weight;
+        if (acc / total >= q) return v.value;
+      }
+      return values[values.length - 1].value;
+    }
+
+    function clusterProbabilities(states) {
+      const probs = { poor: 0, moderate: 0, good: 0 };
+      for (const s of states) probs[clusterMap[s.g].key] += s.weight;
+      return probs;
+    }
+
+    function fmt(x, digits = 1) {
+      return Number.isFinite(x) ? x.toFixed(digits) : "-";
+    }
+
+    function pct(x) {
+      return `${Math.round(100 * x)}%`;
+    }
+
+    function renderBars(probs) {
+      for (const key of ["poor", "moderate", "good"]) {
+        els[`${key}Pct`].textContent = pct(probs[key]);
+        els[`${key}Bar`].style.width = `${100 * probs[key]}%`;
+      }
+    }
+
+    function renderTable(summaries, targetWeeks) {
+      const rows = [4, 8, 12, 24, 26]
+        .filter((v, i, arr) => arr.indexOf(v) === i)
+        .filter(w => w <= Math.max(26, targetWeeks));
+      if (!rows.includes(targetWeeks)) rows.push(targetWeeks);
+      rows.sort((a, b) => a - b);
+      els.predictionTable.innerHTML = rows.map(w => {
+        const s = summaries.get(w) || summaries.set(w, weightedSummary(currentStates, w)).get(w);
+        return `<tr>
+          <td>${w}週</td>
+          <td>${fmt(s.mean)}</td>
+          <td>${fmt(s.q16)}-${fmt(s.q84)}</td>
+          <td>${fmt(s.q025)}-${fmt(s.q975)}</td>
+        </tr>`;
+      }).join("");
+    }
+
+    function pathFrom(points, xScale, yScale, key) {
+      return points.map((p, i) => `${i ? "L" : "M"}${xScale(p.week).toFixed(1)},${yScale(p[key]).toFixed(1)}`).join(" ");
+    }
+
+    function bandPath(points, xScale, yScale, lowKey, highKey) {
+      const upper = points.map((p, i) => `${i ? "L" : "M"}${xScale(p.week).toFixed(1)},${yScale(p[highKey]).toFixed(1)}`).join(" ");
+      const lower = [...points].reverse().map(p => `L${xScale(p.week).toFixed(1)},${yScale(p[lowKey]).toFixed(1)}`).join(" ");
+      return `${upper} ${lower} Z`;
+    }
+
+    function renderChart(points, measurements, probs) {
+      const w = 820;
+      const h = 430;
+      const m = { l: 52, r: 18, t: 20, b: 46 };
+      const maxWeek = Math.max(26, points[points.length - 1].week, ...measurements.map(x => x.weeks));
+      const xScale = x => m.l + (x / maxWeek) * (w - m.l - m.r);
+      const yScale = y => h - m.b - (y / 66) * (h - m.t - m.b);
+      const dominant = Object.entries(probs).sort((a, b) => b[1] - a[1])[0][0];
+      const colors = clusterColors[dominant];
+      document.documentElement.style.setProperty("--active-cluster", colors.line);
+      document.documentElement.style.setProperty("--active-cluster-soft", colors.soft);
+      document.documentElement.style.setProperty("--active-cluster-mid", colors.mid);
+      const xTicks = [0, 4, 8, 12, 16, 20, 24, 26].filter(t => t <= maxWeek);
+      const yTicks = [0, 20, 40, 60];
+      const grid = [
+        ...xTicks.map(t => `<line x1="${xScale(t)}" y1="${m.t}" x2="${xScale(t)}" y2="${h - m.b}" stroke="#e8edf2"/>`),
+        ...yTicks.map(t => `<line x1="${m.l}" y1="${yScale(t)}" x2="${w - m.r}" y2="${yScale(t)}" stroke="#e8edf2"/>`)
+      ].join("");
+      const labels = [
+        ...xTicks.map(t => `<text x="${xScale(t)}" y="${h - 16}" text-anchor="middle" font-size="12" fill="#66717e">${t}</text>`),
+        ...yTicks.map(t => `<text x="${m.l - 10}" y="${yScale(t) + 4}" text-anchor="end" font-size="12" fill="#66717e">${t}</text>`)
+      ].join("");
+      const obs = measurements.map(p => `<circle cx="${xScale(p.weeks)}" cy="${yScale(p.score)}" r="5" fill="#1e2630"><title>${fmt(p.weeks)}週: ${p.score}</title></circle>`).join("");
+      els.chart.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" role="img" aria-label="FM-UE予測曲線">
+          ${grid}
+          <path d="${bandPath(points, xScale, yScale, "q025", "q975")}" fill="${colors.soft}"/>
+          <path d="${bandPath(points, xScale, yScale, "q16", "q84")}" fill="${colors.mid}"/>
+          <path d="${pathFrom(points, xScale, yScale, "mean")}" fill="none" stroke="${colors.line}" stroke-width="3"/>
+          ${obs}
+          <line x1="${m.l}" y1="${h - m.b}" x2="${w - m.r}" y2="${h - m.b}" stroke="#66717e"/>
+          <line x1="${m.l}" y1="${m.t}" x2="${m.l}" y2="${h - m.b}" stroke="#66717e"/>
+          ${labels}
+          <text x="${w / 2}" y="${h - 4}" text-anchor="middle" font-size="13" fill="#66717e">発症からの週数</text>
+          <text x="16" y="${h / 2}" text-anchor="middle" font-size="13" fill="#66717e" transform="rotate(-90 16 ${h / 2})">FM-UE</text>
+        </svg>`;
+    }
+
+    let currentStates = [];
+
+    function runPrediction() {
+      const input = collectInput();
+      if (input.errors.length) {
+        els.warning.style.display = "block";
+        els.warning.textContent = input.errors[0];
+        return;
+      }
+      els.warning.style.display = "none";
+
+      currentStates = buildPosterior(input.measurements);
+      const probs = clusterProbabilities(currentStates);
+      const dominant = Object.entries(probs).sort((a, b) => b[1] - a[1])[0];
+      const latest = input.measurements[input.measurements.length - 1];
+      const summaries = new Map();
+      const target = weightedSummary(currentStates, input.targetWeeks);
+      summaries.set(input.targetWeeks, target);
+      const latestPred = weightedSummary(currentStates, latest.weeks);
+
+      els.targetMean.textContent = fmt(target.mean);
+      els.targetInterval.textContent = `95%区間 ${fmt(target.q025)}-${fmt(target.q975)}`;
+      els.clusterName.textContent = dominant[0][0].toUpperCase() + dominant[0].slice(1);
+      els.clusterProb.textContent = `確率 ${pct(dominant[1])}`;
+      els.latestScore.textContent = fmt(latest.score, 0);
+      els.latestWeek.textContent = `${fmt(latest.weeks)}週 (${latest.date})`;
+      els.deltaScore.textContent = fmt(target.mean - latest.score);
+      renderBars(probs);
+
+      const maxWeek = Math.max(26, input.targetWeeks, Math.ceil(latest.weeks));
+      const points = [];
+      for (let w = 0; w <= maxWeek; w += 0.5) {
+        const s = weightedSummary(currentStates, w);
+        points.push({ week: w, ...s });
+      }
+      renderChart(points, input.measurements, probs);
+      summaries.set(latest.weeks, latestPred);
+      renderTable(summaries, input.targetWeeks);
+    }
+
+    function setDemo() {
+      els.onsetDate.value = "2026-01-01";
+      els.targetWeeks.value = "26";
+      els.measurements.innerHTML = "";
+      addMeasurement("2026-01-08", "18");
+      addMeasurement("2026-01-15", "24");
+      addMeasurement("2026-01-29", "33");
+      runPrediction();
+    }
+
+    document.querySelector("#addRow").addEventListener("click", () => addMeasurement());
+    document.querySelector("#demo").addEventListener("click", setDemo);
+    document.querySelector("#clear").addEventListener("click", () => {
+      els.onsetDate.value = "";
+      els.measurements.innerHTML = "";
+      addMeasurement();
+      runPrediction();
+    });
+    document.querySelector("#predict").addEventListener("click", runPrediction);
+    els.onsetDate.addEventListener("input", runPrediction);
+    els.targetWeeks.addEventListener("input", runPrediction);
+
+    addMeasurement();
+    setDemo();
+  </script>
+</body>
+</html>
